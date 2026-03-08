@@ -7,7 +7,11 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "ScreenshotReviewer",
-            path: "Sources"
+            path: "Sources",
+            linkerSettings: [
+                .linkedFramework("Vision"),
+                .linkedFramework("Quartz")
+            ]
         )
     ]
 )
