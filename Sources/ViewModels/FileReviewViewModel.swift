@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import Quartz
 
 class FileReviewViewModel: ObservableObject {
     @Published var mode: ReviewMode?
@@ -183,6 +182,7 @@ class FileReviewViewModel: ObservableObject {
 
     func goToNext() {
         if let gi = currentGroupFileIndex,
+           currentItemIndex < reviewItems.count,
            case .group(let group) = reviewItems[currentItemIndex],
            gi + 1 < group.files.count {
             currentGroupFileIndex = gi + 1
@@ -208,6 +208,7 @@ class FileReviewViewModel: ObservableObject {
     }
 
     func expandGroup() {
+        guard currentItemIndex < reviewItems.count else { return }
         if case .group = reviewItems[currentItemIndex], currentGroupFileIndex == nil {
             currentGroupFileIndex = 0
         }
@@ -235,6 +236,7 @@ class FileReviewViewModel: ObservableObject {
 
     private func advanceToNext() {
         if let gi = currentGroupFileIndex,
+           currentItemIndex < reviewItems.count,
            case .group(let group) = reviewItems[currentItemIndex],
            gi + 1 < group.files.count {
             currentGroupFileIndex = gi + 1
