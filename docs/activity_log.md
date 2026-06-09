@@ -1,5 +1,24 @@
 # Activity Log
 
+## 2026-03-08 00:44 EST
+
+### User Prompt
+"QA test the project: build, fix all issues, review for crashes/force unwraps/missing error handling, write test report"
+
+### Actions Taken
+- Fixed force unwrap `dragStart!` in AnnotationOverlayView.swift (replaced with guard let)
+- Fixed unsafe `files[0]` array access in FileGroup.swift (replaced with `files.first ?? fallback`)
+- Fixed force unwrap `cluster.last!` in GroupingService.swift (replaced with guard let)
+- Added bounds checks to `goToNext()`, `advanceToNext()`, `expandGroup()` in FileReviewViewModel.swift
+- Added image load failure fallback in FilePreviewView.swift
+- Added export error handling with NSAlert in AnnotationOverlayView.swift
+- Added thread-safe cache with serial DispatchQueue in CategorizationService.swift
+- Removed unused `import Quartz` from FileReviewViewModel.swift
+- Created TEST-REPORT.md with full QA findings
+- Verified clean build: 0 errors, 0 warnings
+
+---
+
 ## 2026-03-07 20:40 EST
 
 ### User Prompt
