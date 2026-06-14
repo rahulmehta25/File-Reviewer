@@ -11,7 +11,7 @@ struct FileGroup: Identifiable {
     var reason: GroupReason
     var label: String
 
-    var primaryFile: URL { files[0] }
+    var primaryFile: URL { files.first ?? URL(fileURLWithPath: "/") }
     var count: Int { files.count }
 }
 

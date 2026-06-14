@@ -4,9 +4,11 @@ import AppKit
 class CategorizationService {
     static let shared = CategorizationService()
     private var cache: [URL: CategorizedFile] = [:]
+    private let cacheQueue = DispatchQueue(label: "com.screenshotreviewer.categorization-cache")
 
     func categorize(url: URL, completion: @escaping (CategorizedFile) -> Void) {
-        if let cached = cache[url] {
+        let cached = cacheQueue.sync { cache[url] }
+        if let cached = cached {
             completion(cached)
             return
         }
@@ -15,7 +17,7 @@ class CategorizationService {
         let imageExts = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
         guard imageExts.contains(ext) else {
             let result = CategorizedFile(url: url, category: .unknown, confidence: 0)
-            cache[url] = result
+            cacheQueue.sync { cache[url] = result }
             completion(result)
             return
         }
@@ -23,7 +25,7 @@ class CategorizationService {
         guard let nsImage = NSImage(contentsOf: url),
               let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             let result = CategorizedFile(url: url, category: .unknown, confidence: 0)
-            cache[url] = result
+            cacheQueue.sync { cache[url] = result }
             completion(result)
             return
         }
@@ -65,7 +67,7 @@ class CategorizationService {
                     confidence: confidence,
                     detectedText: recognizedText.isEmpty ? nil : recognizedText
                 )
-                self.cache[url] = result
+                self.cacheQueue.sync { self.cache[url] = result }
                 completion(result)
             }
         }
