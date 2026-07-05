@@ -23,9 +23,10 @@ struct AnnotationOverlayView: View {
                         .onChanged { value in
                             if state.currentTool == .text { return }
                             if dragStart == nil { dragStart = value.startLocation }
+                            guard let start = dragStart else { return }
                             state.activeAnnotation = Annotation(
                                 tool: state.currentTool,
-                                startPoint: dragStart!,
+                                startPoint: start,
                                 endPoint: value.location,
                                 color: state.currentColor,
                                 lineWidth: state.lineWidth
@@ -244,10 +245,24 @@ struct AnnotationToolbar: View {
         panel.nameFieldStringValue = "\(baseName)_annotated.png"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            if let data = exportImage.tiffRepresentation,
-               let bitmap = NSBitmapImageRep(data: data),
-               let pngData = bitmap.representation(using: .png, properties: [:]) {
-                try? pngData.write(to: url)
+            guard let data = exportImage.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: data),
+                  let pngData = bitmap.representation(using: .png, properties: [:]) else {
+                let alert = NSAlert()
+                alert.messageText = "Export Failed"
+                alert.informativeText = "Could not generate PNG data from the annotated image."
+                alert.alertStyle = .warning
+                alert.runModal()
+                return
+            }
+            do {
+                try pngData.write(to: url)
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "Export Failed"
+                alert.informativeText = "Could not save file: \(error.localizedDescription)"
+                alert.alertStyle = .warning
+                alert.runModal()
             }
         }
     }

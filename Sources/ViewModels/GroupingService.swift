@@ -19,7 +19,8 @@ class GroupingService {
             var j = i + 1
             while j < sorted.count {
                 guard !assigned.contains(sorted[j]) else { j += 1; continue }
-                let timeDiff = abs(creationDate(of: sorted[j]).timeIntervalSince(creationDate(of: cluster.last!)))
+                guard let lastInCluster = cluster.last else { j += 1; continue }
+                let timeDiff = abs(creationDate(of: sorted[j]).timeIntervalSince(creationDate(of: lastInCluster)))
                 if timeDiff < 30 {
                     cluster.append(sorted[j])
                 }

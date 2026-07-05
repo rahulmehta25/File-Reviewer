@@ -15,6 +15,15 @@ struct FilePreviewView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .frame(maxWidth: geo.size.width, maxHeight: geo.size.height)
+                    } else {
+                        VStack(spacing: 16) {
+                            Image(systemName: "photo.badge.exclamationmark")
+                                .font(.system(size: 48))
+                                .foregroundColor(.white.opacity(0.3))
+                            Text("Unable to load image")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.5))
+                        }
                     }
                 } else if let thumbnail = loader.thumbnail {
                     Image(nsImage: thumbnail)
