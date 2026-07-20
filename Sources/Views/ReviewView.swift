@@ -132,6 +132,14 @@ struct ReviewView: View {
                     )
 
                     ActionButton(
+                        icon: "checkmark.circle.fill",
+                        label: "Keep",
+                        shortcut: "K",
+                        color: .green,
+                        action: viewModel.keepCurrent
+                    )
+
+                    ActionButton(
                         icon: viewModel.isStarred ? "star.fill" : "star",
                         label: viewModel.isStarred ? "Unstar" : "Star",
                         shortcut: "S",
@@ -179,14 +187,11 @@ struct ReviewView: View {
             guard let chars = event.charactersIgnoringModifiers else { return event }
 
             switch chars {
-            case "j":
-                viewModel.goToNext()
-                return nil
-            case "k":
-                viewModel.goToPrevious()
-                return nil
             case "d":
                 viewModel.deleteCurrent()
+                return nil
+            case "k":
+                viewModel.keepCurrent()
                 return nil
             case "s":
                 viewModel.toggleStar()
@@ -207,6 +212,16 @@ struct ReviewView: View {
             // Backspace/Delete key
             if event.keyCode == 51 {
                 viewModel.deleteCurrent()
+                return nil
+            }
+
+            // Left arrow = previous, Right arrow = next
+            if event.keyCode == 123 {
+                viewModel.goToPrevious()
+                return nil
+            }
+            if event.keyCode == 124 {
+                viewModel.goToNext()
                 return nil
             }
 

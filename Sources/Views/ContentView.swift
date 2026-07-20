@@ -24,12 +24,16 @@ struct ContentView: View {
                     onRefresh: { viewModel.loadFiles() },
                     onBack: { viewModel.mode = nil }
                 )
-            } else if viewModel.currentItemIndex >= viewModel.reviewItems.count {
+            } else if viewModel.remaining == 0 {
                 CompletedView(
                     kept: viewModel.keptCount,
                     deleted: viewModel.deletedCount,
                     starred: viewModel.starredFiles.count,
-                    onStartOver: { viewModel.mode = nil }
+                    onStartOver: { viewModel.mode = nil },
+                    onResetHistory: {
+                        viewModel.resetReviewHistory()
+                        viewModel.loadFiles()
+                    }
                 )
             } else {
                 ReviewView(viewModel: viewModel)

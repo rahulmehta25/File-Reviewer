@@ -14,9 +14,35 @@ class FileReviewViewModel: ObservableObject {
     @Published var starredFiles: Set<URL> = []
     @Published var categorizedFiles: [URL: CategorizedFile] = [:]
     @Published var groups: [FileGroup] = []
+    @Published var totalFilesFound = 0
 
     private let categorizationService = CategorizationService.shared
     private let groupingService = GroupingService.shared
+    private let batchSize = 100
+    private var loadedFileCount = 0
+
+    // MARK: - Persistence
+
+    private static let reviewedKey = "reviewedFilePaths"
+
+    private var reviewedPaths: Set<String> {
+        get {
+            Set(UserDefaults.standard.stringArray(forKey: Self.reviewedKey) ?? [])
+        }
+        set {
+            UserDefaults.standard.set(Array(newValue), forKey: Self.reviewedKey)
+        }
+    }
+
+    private func markReviewed(_ url: URL) {
+        var paths = reviewedPaths
+        paths.insert(url.path)
+        reviewedPaths = paths
+    }
+
+    func resetReviewHistory() {
+        UserDefaults.standard.removeObject(forKey: Self.reviewedKey)
+    }
 
     var currentFile: URL? {
         guard currentItemIndex < reviewItems.count else { return nil }
@@ -41,7 +67,9 @@ class FileReviewViewModel: ObservableObject {
     }
 
     var remaining: Int {
-        max(0, reviewItems.count - currentItemIndex)
+        let loadedRemaining = max(0, reviewItems.count - currentItemIndex)
+        let unloaded = files.count - loadedFileCount
+        return loadedRemaining + unloaded
     }
 
     var totalFileCount: Int {
@@ -88,6 +116,13 @@ class FileReviewViewModel: ObservableObject {
                     if fileManager.fileExists(atPath: screenshotsFolder.path) {
                         allFiles += self?.findScreenshots(in: screenshotsFolder) ?? []
                     }
+                    let picturesScreenshots = home.appendingPathComponent("Pictures/Screenshots")
+                    if fileManager.fileExists(atPath: picturesScreenshots.path) {
+                        allFiles += self?.findScreenshots(in: picturesScreenshots) ?? []
+                    }
+                }
+                if let downloads = fileManager.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+                    allFiles += self?.findScreenshots(in: downloads) ?? []
                 }
 
             case .downloads:
@@ -104,6 +139,14 @@ class FileReviewViewModel: ObservableObject {
                 }
             }
 
+            // Deduplicate by path
+            var seenPaths = Set<String>()
+            allFiles = allFiles.filter { seenPaths.insert($0.path).inserted }
+
+            // Filter out already reviewed files
+            let reviewed = self?.reviewedPaths ?? []
+            allFiles = allFiles.filter { !reviewed.contains($0.path) }
+
             allFiles.sort { url1, url2 in
                 let date1 = (try? fileManager.attributesOfItem(atPath: url1.path)[.creationDate] as? Date) ?? Date.distantPast
                 let date2 = (try? fileManager.attributesOfItem(atPath: url2.path)[.creationDate] as? Date) ?? Date.distantPast
@@ -112,39 +155,57 @@ class FileReviewViewModel: ObservableObject {
 
             DispatchQueue.main.async {
                 self?.files = allFiles
-                self?.buildReviewItems()
+                self?.totalFilesFound = allFiles.count
+                self?.loadedFileCount = 0
+                self?.reviewItems = []
+                self?.loadNextBatch()
                 self?.isLoading = false
                 self?.categorizeCurrentFile()
             }
         }
     }
 
-    private func buildReviewItems() {
-        groups = groupingService.groupFiles(files)
-        var assignedURLs: Set<URL> = []
-        var items: [ReviewItem] = []
+    private func loadNextBatch() {
+        let start = loadedFileCount
+        let end = min(start + batchSize, files.count)
+        guard start < end else { return }
 
-        for group in groups {
+        let batch = Array(files[start..<end])
+        let batchGroups = groupingService.groupFiles(batch)
+        var assignedURLs: Set<URL> = []
+
+        for group in batchGroups {
             for url in group.files {
                 assignedURLs.insert(url)
             }
         }
 
-        for url in files {
+        for url in batch {
             if assignedURLs.contains(url) {
-                if let group = groups.first(where: { $0.primaryFile == url }) {
-                    items.append(.group(group))
+                if let group = batchGroups.first(where: { $0.primaryFile == url }) {
+                    reviewItems.append(.group(group))
+                    groups.append(group)
                 }
             } else {
-                items.append(.single(url))
+                reviewItems.append(.single(url))
             }
         }
 
-        reviewItems = items
+        loadedFileCount = end
+    }
+
+    func loadMoreIfNeeded() {
+        let threshold = 20
+        let remainingLoaded = reviewItems.count - currentItemIndex
+        if remainingLoaded < threshold && loadedFileCount < files.count {
+            loadNextBatch()
+        }
     }
 
     private func findScreenshots(in directory: URL) -> [URL] {
         let fileManager = FileManager.default
+        let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
+
         guard let contents = try? fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.creationDateKey],
@@ -152,31 +213,36 @@ class FileReviewViewModel: ObservableObject {
         ) else { return [] }
 
         return contents.filter { url in
-            let name = url.lastPathComponent.lowercased()
             let ext = url.pathExtension.lowercased()
-            let isScreenshot = name.contains("screenshot") ||
-                               name.contains("screen shot") ||
-                               name.hasPrefix("cleanshot") ||
-                               name.hasPrefix("snip")
-            let isImage = ["png", "jpg", "jpeg", "gif", "webp", "heic"].contains(ext)
-            return isScreenshot && isImage
+            guard imageExtensions.contains(ext) else { return false }
+            var isDirectory: ObjCBool = false
+            fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            return !isDirectory.boolValue
         }
     }
 
     private func findFiles(in directory: URL, extensions: [String]) -> [URL] {
         let fileManager = FileManager.default
-        guard let contents = try? fileManager.contentsOfDirectory(
+        let extSet = Set(extensions)
+        var results: [URL] = []
+
+        guard let enumerator = fileManager.enumerator(
             at: directory,
-            includingPropertiesForKeys: [.creationDateKey, .fileSizeKey],
+            includingPropertiesForKeys: [.creationDateKey, .fileSizeKey, .isRegularFileKey],
             options: [.skipsHiddenFiles]
         ) else { return [] }
 
-        return contents.filter { url in
-            let ext = url.pathExtension.lowercased()
+        for case let url as URL in enumerator {
             var isDirectory: ObjCBool = false
             fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory)
-            return !isDirectory.boolValue && (extensions.isEmpty || extensions.contains(ext))
+            if isDirectory.boolValue { continue }
+            let ext = url.pathExtension.lowercased()
+            if extSet.isEmpty || extSet.contains(ext) {
+                results.append(url)
+            }
         }
+
+        return results
     }
 
     // MARK: - Navigation
@@ -193,6 +259,7 @@ class FileReviewViewModel: ObservableObject {
                 keptCount += 1
             }
         }
+        loadMoreIfNeeded()
         categorizeCurrentFile()
     }
 
@@ -218,12 +285,16 @@ class FileReviewViewModel: ObservableObject {
     }
 
     func keepCurrent() {
+        if let url = currentFile {
+            markReviewed(url)
+        }
         keptCount += 1
         advanceToNext()
     }
 
     func deleteCurrent() {
         guard let url = currentFile else { return }
+        markReviewed(url)
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             deletedCount += 1
@@ -242,6 +313,7 @@ class FileReviewViewModel: ObservableObject {
             currentGroupFileIndex = nil
             currentItemIndex += 1
         }
+        loadMoreIfNeeded()
         categorizeCurrentFile()
     }
 

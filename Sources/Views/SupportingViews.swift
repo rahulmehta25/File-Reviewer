@@ -44,6 +44,7 @@ struct CompletedView: View {
     let deleted: Int
     let starred: Int
     let onStartOver: () -> Void
+    var onResetHistory: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 24) {
@@ -68,11 +69,22 @@ struct CompletedView: View {
                 }
             }
 
-            Button("Review More") {
-                onStartOver()
+            VStack(spacing: 12) {
+                Button("Review More") {
+                    onStartOver()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+
+                if let reset = onResetHistory {
+                    Button("Review All Again") {
+                        reset()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .foregroundColor(.white.opacity(0.6))
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
             .padding(.top)
         }
     }
